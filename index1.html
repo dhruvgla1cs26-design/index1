@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Interview Coach</title>
+<style>:root{--bg:#0b0b24;--bg2:#2a1d5c;--card:rgba(255,255,255,.07);--bd:rgba(255,255,255,.14);--tx:#eef0ff;--mut:#a9aed6;--ac:#7c5cff;--ac2:#3b82f6;--ok:#34d399;--bad:#f87171}
+[data-theme=light]{--bg:#f4f5ff;--bg2:#dcd7ff;--card:#fff;--bd:#cfd3ee;--tx:#15163a;--mut:#555a85}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--tx);min-height:100vh;background:radial-gradient(circle at 0 0,var(--bg2),var(--bg) 60%) fixed}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:14px 5vw}
+.logo{font-weight:700;font-size:1.15rem;background:linear-gradient(90deg,var(--ac),var(--ac2));-webkit-background-clip:text;background-clip:text;color:transparent}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:8px 16px}
+button:hover{border-color:var(--ac)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac2);outline-offset:2px}
+main{max-width:920px;margin:0 auto;padding:10px 5vw 60px}
+h1{margin:.4em 0}
+h3{margin:1.4em 0 .6em}
+small{color:var(--mut);font-weight:400}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.chips button{border-radius:999px;padding:7px 15px}
+.chips button.on{background:linear-gradient(135deg,var(--ac),var(--ac2));border-color:transparent;color:#fff}
+input{width:100%;margin-top:10px;padding:11px 14px;border-radius:12px;background:var(--card);border:1px solid var(--bd)}
+.go{margin-top:26px;padding:12px 28px;font-weight:600;background:linear-gradient(135deg,var(--ac),var(--ac2));border:0;color:#fff}
+.msg{border:1px solid var(--bad);color:var(--bad);border-radius:12px;padding:12px 16px}
+.bar{display:flex;align-items:center;gap:14px;color:var(--mut)}
+.track{flex:1;height:6px;background:var(--card);border-radius:9px;overflow:hidden}
+#prog{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ac),var(--ac2));transition:width .3s}
+#opts button{display:block;width:100%;text-align:left;margin:10px 0;padding:14px 18px}
+#opts button.ok{border-color:var(--ok);background:rgba(52,211,153,.15)}
+#opts button.bad{border-color:var(--bad);background:rgba(248,113,113,.15)}
+.expl{color:var(--mut);border-left:3px solid var(--ac);padding-left:12px}
+.rv{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px 18px;margin:10px 0}
+.rv b.ok{color:var(--ok)}.rv b.bad{color:var(--bad)}
+.cnt{display:block;margin-top:12px;color:var(--mut)}
+.cnt input{width:120px;margin:0 0 0 8px}
+@media(max-width:600px){h1{font-size:1.5rem}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🎯 AI Interview Coach</div>
+  <nav>
+    <button data-go="setup">Practice</button>
+    <button data-go="history">My results</button>
+    
+    <button id="themeBtn">◐ Theme</button>
+  </nav>
+</header>
+
+<main>
+<section id="setup">
+  <h1>Set up your test</h1>
+  <p id="msg" class="msg" hidden></p>
+  <h3>1. Your level</h3><div class="chips" id="levels"></div>
+  <h3>2. Your course</h3><div class="chips" id="courses"></div>
+  <h3>3. Subject <small>pick one, or type any subject</small></h3>
+  <div class="chips" id="subjects"></div>
+  <input id="custom" placeholder="Type any subject, e.g. Compiler Design">
+  <h3>4. Chapters <small>select one or more; none selected means all chapters</small></h3>
+  <div class="chips" id="chapters"></div>
+  <h3>5. Question type</h3>
+  <div class="chips" id="srcs"></div>
+  <h3>6. Difficulty and length</h3>
+  <div class="chips" id="diffs"></div>
+  <div class="chips" id="counts"></div>
+  <label class="cnt">Or type any number of questions: <input id="cnum" type="number" min="1" placeholder="e.g. 100"></label>
+  <button class="go" id="start">Start test</button>
+</section>
+
+<section id="quiz" hidden>
+  <div class="bar"><span id="qinfo"></span><div class="track"><i id="prog"></i></div></div>
+  <h2 id="qtext"></h2>
+  <div id="opts"></div>
+  <p id="expl" class="expl" hidden></p>
+  <button class="go" id="next" hidden>Next question</button>
+</section>
+
+<section id="result" hidden>
+  <h1>Your score: <span id="score"></span></h1>
+  <div id="review"></div>
+  <button class="go" data-go="setup">Practice again</button>
+</section>
+
+<section id="history" hidden>
+  <h1>My results</h1>
+  <div id="hlist"></div>
+</section>
+</main>
+<script>const $ = s => document.querySelector(s);
+const MODEL = "gemini-2.0-flash"; // change if Google retires this model
+
+// ===== SYLLABUS: subject -> chapters =====
+const SYL = {
+  "Java": ["Basics & JVM", "Data Types & Operators", "Control Statements", "Arrays & Strings", "OOPs", "Inheritance & Polymorphism", "Exception Handling", "Collections", "Multithreading", "File I/O & JDBC"],
+  "OOPs": ["Classes & Objects", "Encapsulation", "Inheritance", "Polymorphism", "Abstraction", "Constructors", "SOLID Principles"],
+  "C": ["Basics & Data Types", "Operators & Control Flow", "Functions & Recursion", "Arrays & Strings", "Pointers", "Structures & Unions", "File Handling", "Memory Allocation"],
+  "C++": ["Basics & I/O", "Classes & Objects", "Inheritance", "Polymorphism", "Templates", "STL", "Exception Handling", "File Handling"],
+  "Python": ["Basics & Data Types", "Control Flow", "Functions", "Lists, Tuples, Dicts", "OOP in Python", "File Handling", "Modules & Packages", "Exception Handling", "NumPy & Pandas"],
+  "DBMS": ["Introduction & ER Model", "Relational Model", "SQL", "Normalization", "Transactions & ACID", "Concurrency Control", "Indexing", "Recovery"],
+  "DSA": ["Complexity Analysis", "Arrays", "Linked List", "Stack & Queue", "Trees", "Graphs", "Hashing", "Sorting & Searching", "Recursion & DP"],
+  "Operating Systems": ["Introduction", "Processes & Threads", "CPU Scheduling", "Synchronization", "Deadlocks", "Memory Management", "Virtual Memory", "File Systems", "Disk Scheduling"],
+  "Computer Networks": ["OSI & TCP/IP", "Physical Layer", "Data Link Layer", "Network Layer & IP", "Transport Layer", "Application Layer", "Network Security"],
+  "Software Engineering": ["SDLC Models", "Requirements", "Design", "Testing", "Maintenance", "Agile & Scrum", "Project Management"],
+  "Web Development": ["HTML", "CSS", "JavaScript", "DOM & Events", "React Basics", "Node & Express", "REST APIs", "Databases"],
+  "Aptitude": ["Percentages", "Profit & Loss", "Time & Work", "Speed & Distance", "Ratio & Proportion", "Probability", "Permutation & Combination", "Number Series", "Logical Reasoning"],
+  "HR Interview": ["Tell me about yourself", "Strengths & Weaknesses", "Teamwork", "Conflict handling", "Career goals", "Salary & Joining", "Situational questions"],
+  "Physics": ["Units & Measurement", "Mechanics", "Thermodynamics", "Waves & Sound", "Optics", "Electricity", "Magnetism", "Modern Physics"],
+  "Chemistry": ["Atomic Structure", "Chemical Bonding", "Thermodynamics", "Equilibrium", "Electrochemistry", "Organic Basics", "Hydrocarbons", "Polymers"],
+  "Mathematics": ["Sets & Relations", "Algebra", "Trigonometry", "Calculus", "Matrices & Determinants", "Vectors", "Probability", "Differential Equations"],
+  "Zoology": ["Animal Kingdom", "Cell Biology", "Genetics", "Evolution", "Human Physiology", "Ecology"],
+  "Botany": ["Plant Kingdom", "Morphology", "Plant Physiology", "Photosynthesis", "Reproduction", "Genetics"],
+  "Statistics": ["Descriptive Statistics", "Probability", "Distributions", "Sampling", "Hypothesis Testing", "Regression"],
+  "History": ["Ancient India", "Medieval India", "Modern India", "Freedom Struggle", "World History", "Post-Independence India"],
+  "Political Science": ["Political Theory", "Indian Constitution", "Parliament & Judiciary", "Federalism", "International Relations", "Public Administration"],
+  "Economics": ["Demand & Supply", "Elasticity", "Production & Cost", "Market Structures", "National Income", "Money & Banking", "Inflation", "International Trade"],
+  "English Literature": ["Poetry", "Drama", "Novel", "Literary Terms", "Shakespeare", "Modern Literature"],
+  "Sociology": ["Introduction", "Social Institutions", "Social Stratification", "Social Change", "Research Methods"],
+  "Psychology": ["Introduction", "Learning", "Memory", "Personality", "Motivation & Emotion", "Abnormal Psychology"],
+  "Geography": ["Physical Geography", "Climate", "Indian Geography", "Resources", "Human Geography", "Maps"],
+  "Financial Accounting": ["Accounting Basics", "Journal & Ledger", "Trial Balance", "Final Accounts", "Depreciation", "Bank Reconciliation", "Partnership Accounts"],
+  "Cost Accounting": ["Cost Concepts", "Material Costing", "Labour Costing", "Overheads", "Process Costing", "Marginal Costing", "Budgeting"],
+  "Corporate Accounting": ["Share Capital", "Debentures", "Final Accounts of Companies", "Amalgamation", "Valuation of Shares"],
+  "Business Law": ["Indian Contract Act", "Sale of Goods Act", "Negotiable Instruments", "Company Law", "Consumer Protection"],
+  "Marketing": ["Marketing Mix", "Consumer Behaviour", "Segmentation & Targeting", "Branding", "Digital Marketing"],
+  "Human Resource Management": ["Recruitment & Selection", "Training", "Performance Appraisal", "Compensation", "Industrial Relations"]
+};
+const GENERIC = ["Basics", "Core Concepts", "Intermediate Topics", "Advanced Topics", "Interview Questions"];
+const LEVELS = ["High School (Class 9–10)", "Senior Secondary (Class 11–12)", "Undergraduate", "Postgraduate"];
+const COURSES = ["All courses", "B.Tech Computer Science", "BCA", "B.Sc", "BA", "B.Com", "BBA", "MBA", "M.Tech", "MCA"];
+const DIFFS = ["Easy", "Medium", "Hard", "Mixed"];
+const COUNTS = [5, 10, 15, 20];
+
+// ===== OFFLINE BANK: [question, [4 options], correct index] =====
+const BANK = [];
+const add = (s, c, list) => list.forEach(([q, o, a]) => BANK.push({ s, c, q, o, a }));
+add("Java", "Basics & JVM", [["Which component runs Java bytecode?", ["JDK", "JVM", "JIT only", "Compiler"], 1], ["Entry point of a Java program is:", ["start()", "main()", "run()", "init()"], 1]]);
+add("Java", "OOPs", [["Which keyword stops a class from being inherited?", ["static", "final", "private", "abstract"], 1], ["Method overloading is an example of:", ["Runtime polymorphism", "Compile-time polymorphism", "Inheritance", "Encapsulation"], 1]]);
+add("Java", "Collections", [["Which collection does not allow duplicates?", ["ArrayList", "LinkedList", "HashSet", "Vector"], 2]]);
+add("Python", "Basics & Data Types", [["Which is immutable in Python?", ["list", "dict", "tuple", "set"], 2], ["Output of type(3/2) in Python 3?", ["int", "float", "str", "double"], 1]]);
+add("Python", "Functions", [["Keyword to define a function:", ["func", "def", "function", "lambda only"], 1]]);
+add("C", "Pointers", [["Which operator gives the value at an address?", ["&", "*", "->", "%"], 1], ["Default value of an uninitialised local variable in C:", ["0", "NULL", "Garbage", "-1"], 2]]);
+add("OOPs", "Encapsulation", [["Encapsulation means:", ["Hiding data with methods", "Many forms", "Reusing code", "Creating objects"], 0]]);
+add("OOPs", "Polymorphism", [["Which is runtime polymorphism?", ["Overloading", "Overriding", "Templates", "Constructors"], 1]]);
+add("DBMS", "Normalization", [["2NF removes:", ["Transitive dependency", "Partial dependency", "Multi-valued dependency", "Join dependency"], 1], ["BCNF is stricter than:", ["1NF only", "3NF", "4NF", "5NF"], 1]]);
+add("DBMS", "Transactions & ACID", [["The 'I' in ACID stands for:", ["Integrity", "Isolation", "Interaction", "Inheritance"], 1]]);
+add("DBMS", "SQL", [["Which clause filters grouped rows?", ["WHERE", "HAVING", "ORDER BY", "LIMIT"], 1]]);
+add("DSA", "Stack & Queue", [["Stack follows:", ["FIFO", "LIFO", "Random", "Priority"], 1]]);
+add("DSA", "Sorting & Searching", [["Worst-case time of binary search:", ["O(n)", "O(log n)", "O(n log n)", "O(1)"], 1], ["Which sort is stable by default?", ["Quick sort", "Merge sort", "Heap sort", "Selection sort"], 1]]);
+add("Operating Systems", "Deadlocks", [["Which is NOT a deadlock condition?", ["Mutual exclusion", "Hold and wait", "Preemption", "Circular wait"], 2]]);
+add("Operating Systems", "CPU Scheduling", [["Which scheduling can cause starvation?", ["Round robin", "FCFS", "Priority", "None"], 2]]);
+add("Computer Networks", "OSI & TCP/IP", [["How many layers in the OSI model?", ["4", "5", "6", "7"], 3], ["IP works at which OSI layer?", ["Data link", "Network", "Transport", "Session"], 1]]);
+add("Computer Networks", "Transport Layer", [["Which protocol is connectionless?", ["TCP", "UDP", "FTP", "SMTP"], 1]]);
+add("HR Interview", "Tell me about yourself", [["Best structure for 'Tell me about yourself':", ["Life story", "Present, past, future", "Only hobbies", "Only family"], 1]]);
+add("HR Interview", "Strengths & Weaknesses", [["A good answer about a weakness should:", ["Say you have none", "Show how you are improving it", "Blame others", "Be avoided"], 1]]);
+add("Aptitude", "Percentages", [["20% of 250 is:", ["40", "50", "60", "25"], 1]]);
+add("Aptitude", "Profit & Loss", [["CP = 200, SP = 250. Profit % is:", ["20%", "25%", "30%", "50%"], 1]]);
+add("Mathematics", "Calculus", [["d/dx of x² is:", ["x", "2x", "x²", "2"], 1]]);
+add("Physics", "Mechanics", [["SI unit of force:", ["Joule", "Newton", "Watt", "Pascal"], 1]]);
+add("Economics", "Demand & Supply", [["When price rises, quantity demanded usually:", ["Rises", "Falls", "Stays same", "Doubles"], 1]]);
+add("Financial Accounting", "Accounting Basics", [["The accounting equation is:", ["A = L + E", "A = L − E", "A + L = E", "E = A + L"], 0]]);
+
+const ad = (s, l) => l.forEach(([c, q, o, a]) => BANK.push({ s, c, q, o, a }));
+ad("Java", [["Basics & JVM", "Java is platform independent because of:", ["Bytecode", "Pointers", "Macros", "Header files"], 0], ["Data Types & Operators", "Size of int in Java:", ["2 bytes", "4 bytes", "8 bytes", "Depends on OS"], 1], ["Control Statements", "Which loop runs at least once?", ["for", "while", "do-while", "foreach"], 2], ["Arrays & Strings", "Strings in Java are:", ["Mutable", "Immutable", "Primitive", "Pointers"], 1], ["Exception Handling", "Which block always executes?", ["try", "catch", "finally", "throw"], 2], ["Exception Handling", "Which is a checked exception?", ["NullPointerException", "IOException", "ArithmeticException", "ClassCastException"], 1], ["Multithreading", "Method that starts a new thread:", ["run()", "start()", "begin()", "execute()"], 1], ["Collections", "HashMap allows:", ["Duplicate keys", "One null key", "No null at all", "Only int keys"], 1]]);
+ad("Python", [["Control Flow", "Keyword that exits a loop:", ["stop", "exit", "break", "end"], 2], ["Lists, Tuples, Dicts", "Output of len({1,2,2,3}):", ["4", "3", "2", "Error"], 1], ["Lists, Tuples, Dicts", "Dictionary keys must be:", ["Mutable", "Hashable", "Lists", "Integers"], 1], ["OOP in Python", "Constructor method in Python:", ["__init__", "init", "constructor", "__main__"], 0], ["Exception Handling", "Block that runs when no exception occurs:", ["finally", "else", "except", "catch"], 1]]);
+ad("C", [["Basics & Data Types", "Which is a valid C variable name?", ["2var", "_count", "int", "my-var"], 1], ["Functions & Recursion", "Every recursion needs a:", ["Loop", "Base case", "Array", "Pointer"], 1], ["Arrays & Strings", "A C string ends with:", ["newline", "null character", "space", "EOF"], 1], ["Memory Allocation", "Function to allocate memory dynamically:", ["alloc()", "malloc()", "new()", "create()"], 1]]);
+ad("OOPs", [["Inheritance", "Inheritance represents which relationship?", ["Has-a", "Is-a", "Uses-a", "Part-of"], 1], ["Abstraction", "Which cannot be instantiated?", ["Abstract class", "Final class", "Concrete class", "Static class"], 0], ["Constructors", "A constructor has:", ["Return type void", "Same name as the class", "Any name", "No body"], 1], ["SOLID Principles", "'S' in SOLID stands for:", ["Single Responsibility", "Static", "Simple", "Secure"], 0]]);
+ad("C++", [["Basics & I/O", "Which object prints output in C++?", ["cin", "cout", "print", "echo"], 1], ["Classes & Objects", "Default access specifier in a class:", ["public", "private", "protected", "none"], 1], ["STL", "Which STL container is a dynamic array?", ["list", "vector", "set", "map"], 1]]);
+ad("DBMS", [["Introduction & ER Model", "A primary key can contain:", ["Duplicates", "NULL", "Unique non-null values", "Only text"], 2], ["Relational Model", "A foreign key refers to:", ["Primary key of another table", "Any column", "An index", "A view"], 0], ["SQL", "Which command removes a table completely?", ["DELETE", "TRUNCATE", "DROP", "REMOVE"], 2], ["Indexing", "Indexes mainly improve:", ["Insert speed", "Search speed", "Storage", "Security"], 1]]);
+ad("DSA", [["Complexity Analysis", "Time to access an array element by index:", ["O(n)", "O(1)", "O(log n)", "O(n²)"], 1], ["Arrays", "Inserting at the start of an array takes:", ["O(1)", "O(n)", "O(log n)", "O(n²)"], 1], ["Linked List", "Linked list advantage over array:", ["Random access", "Dynamic size", "Less memory", "Cache friendly"], 1], ["Trees", "Inorder traversal of a BST gives:", ["Random order", "Sorted order", "Reverse order", "Level order"], 1], ["Graphs", "BFS uses which data structure?", ["Stack", "Queue", "Heap", "Tree"], 1], ["Hashing", "Two keys mapping to the same index is called:", ["Overflow", "Collision", "Deadlock", "Underflow"], 1]]);
+ad("Operating Systems", [["Processes & Threads", "Threads of a process share:", ["Stack", "Registers", "Heap memory", "Nothing"], 2], ["Synchronization", "A semaphore is used for:", ["Scheduling only", "Process synchronization", "Compilation", "Paging"], 1], ["Memory Management", "Paging avoids:", ["Internal fragmentation", "External fragmentation", "Deadlock", "Starvation"], 1], ["Virtual Memory", "A page fault occurs when:", ["Page is not in RAM", "CPU stops", "Disk fails", "RAM is empty"], 0]]);
+ad("Computer Networks", [["Physical Layer", "The physical layer deals with:", ["Routing", "Bit transmission", "Sessions", "Encryption"], 1], ["Data Link Layer", "MAC address length:", ["32 bits", "48 bits", "64 bits", "128 bits"], 1], ["Network Layer & IP", "IPv4 address size:", ["16 bits", "32 bits", "64 bits", "128 bits"], 1], ["Application Layer", "HTTP default port:", ["21", "25", "80", "443"], 2], ["Network Security", "HTTPS uses:", ["SSL/TLS", "FTP", "Telnet", "SNMP"], 0]]);
+ad("Software Engineering", [["SDLC Models", "Which model is strictly sequential?", ["Waterfall", "Agile", "Spiral", "Prototype"], 0], ["Testing", "Testing without looking at the code:", ["White box", "Black box", "Unit", "Static"], 1], ["Agile & Scrum", "A Scrum iteration is called a:", ["Sprint", "Phase", "Cycle", "Stage"], 0]]);
+ad("Web Development", [["HTML", "Tag for the largest heading:", ["<h6>", "<h1>", "<head>", "<title>"], 1], ["CSS", "CSS property for text colour:", ["font-color", "color", "text-color", "fgcolor"], 1], ["JavaScript", "Keyword for a block-scoped variable:", ["var", "let", "int", "def"], 1], ["REST APIs", "HTTP method used to fetch data:", ["POST", "GET", "PUT", "DELETE"], 1]]);
+ad("Aptitude", [["Time & Work", "A does a job in 10 days. Work done in 1 day:", ["1/5", "1/10", "1/20", "10"], 1], ["Speed & Distance", "Distance at 60 km/h for 2 hours:", ["30 km", "120 km", "62 km", "90 km"], 1], ["Ratio & Proportion", "If 3:5 = x:20, then x is:", ["8", "12", "15", "10"], 1], ["Probability", "Probability of heads in a fair coin toss:", ["1", "1/2", "1/4", "0"], 1], ["Permutation & Combination", "Value of 5!:", ["60", "120", "24", "720"], 1], ["Number Series", "Next in 2, 4, 8, 16, ?", ["24", "32", "30", "20"], 1]]);
+ad("HR Interview", [["Teamwork", "Best way to show teamwork:", ["Give a specific example", "Say you work alone", "Blame teammates", "Stay vague"], 0], ["Conflict handling", "In a conflict you should first:", ["Escalate", "Listen to understand", "Ignore it", "Argue"], 1], ["Career goals", "Best answer to 'Where do you see yourself in 5 years?'", ["No idea", "Growth aligned with the role", "Your manager's job", "Somewhere else"], 1]]);
+ad("Physics", [["Thermodynamics", "SI unit of temperature:", ["Celsius", "Kelvin", "Joule", "Watt"], 1], ["Optics", "Speed of light in vacuum is about:", ["3×10⁸ m/s", "3×10⁶ m/s", "3×10¹⁰ m/s", "3×10⁵ m/s"], 0], ["Electricity", "Ohm's law:", ["V = IR", "V = I/R", "I = VR", "R = VI"], 0]]);
+ad("Chemistry", [["Atomic Structure", "Atomic number equals the number of:", ["Neutrons", "Protons", "Nucleons", "Isotopes"], 1], ["Chemical Bonding", "NaCl has which type of bond?", ["Covalent", "Ionic", "Metallic", "Hydrogen"], 1]]);
+ad("Mathematics", [["Algebra", "(a+b)² equals:", ["a²+b²", "a²+2ab+b²", "a²−2ab+b²", "2a+2b"], 1], ["Trigonometry", "sin²θ + cos²θ =", ["0", "1", "2", "tanθ"], 1], ["Probability", "Probability of a sure event:", ["0", "1", "0.5", "2"], 1]]);
+ad("Economics", [["Elasticity", "Demand is inelastic when quantity:", ["Changes a lot with price", "Changes little with price", "Is zero", "Doubles"], 1], ["Money & Banking", "Central bank of India:", ["SBI", "RBI", "NABARD", "SEBI"], 1], ["Inflation", "Inflation means:", ["Falling prices", "Rising general price level", "Fixed prices", "Higher wages only"], 1]]);
+ad("Financial Accounting", [["Journal & Ledger", "A debit entry goes on the:", ["Left side", "Right side", "Top", "Bottom"], 0], ["Depreciation", "Depreciation is a:", ["Cash inflow", "Non-cash expense", "Asset", "Liability"], 1]]);
+ad("History", [["Freedom Struggle", "Quit India Movement started in:", ["1920", "1942", "1930", "1947"], 1], ["Modern India", "Battle of Plassey was fought in:", ["1757", "1857", "1764", "1707"], 0]]);
+ad("Political Science", [["Indian Constitution", "Constitution of India came into effect on:", ["15 Aug 1947", "26 Jan 1950", "26 Nov 1949", "2 Oct 1950"], 1]]);
+ad("Statistics", [["Descriptive Statistics", "The middle value of sorted data is the:", ["Mean", "Median", "Mode", "Range"], 1]]);
+ad("Geography", [["Physical Geography", "Largest continent by area:", ["Africa", "Asia", "Europe", "Australia"], 1]]);
+ad("Marketing", [["Marketing Mix", "Which is one of the 4 Ps?", ["Product", "Passion", "People only", "Profit only"], 0]]);
+ad("Botany", [["Photosynthesis", "Photosynthesis occurs in the:", ["Mitochondria", "Chloroplast", "Nucleus", "Ribosome"], 1]]);
+ad("Zoology", [["Cell Biology", "Powerhouse of the cell:", ["Nucleus", "Mitochondria", "Golgi body", "Ribosome"], 1]]);
+
+ad("Java", [["Basics & JVM", "Which tool compiles Java source to bytecode?", ["java", "javac", "jdb", "javadoc"], 1], ["Basics & JVM", "JVM stands for:", ["Java Virtual Machine", "Java Visual Method", "Joint Virtual Memory", "Java Variable Model"], 0], ["Data Types & Operators", "Default value of a boolean field in Java:", ["true", "false", "0", "null"], 1], ["Data Types & Operators", "Which operator checks equality?", ["=", "==", "=>", "!="], 1], ["Control Statements", "Which statement skips the current iteration?", ["break", "continue", "return", "exit"], 1], ["OOPs", "Which keyword creates an object?", ["new", "create", "make", "alloc"], 0], ["Inheritance & Polymorphism", "Keyword used to inherit a class:", ["implements", "extends", "inherits", "super"], 1], ["Inheritance & Polymorphism", "Which keyword refers to the parent class?", ["this", "super", "parent", "base"], 1], ["Collections", "Which interface stores key-value pairs?", ["List", "Set", "Map", "Queue"], 2], ["Collections", "ArrayList is backed by a:", ["Linked list", "Dynamic array", "Tree", "Hash table"], 1], ["Multithreading", "Interface commonly implemented to create a thread:", ["Runnable", "Comparable", "Serializable", "Cloneable"], 0], ["File I/O & JDBC", "JDBC connects Java with:", ["Databases", "Browsers", "Printers", "Cameras"], 0]]);
+ad("Python", [["Basics & Data Types", "Which symbol starts a comment?", ["//", "#", "/*", "--"], 1], ["Basics & Data Types", "Output of 2 ** 3:", ["6", "8", "9", "5"], 1], ["Basics & Data Types", "Which is NOT a built-in Python type?", ["str", "char", "int", "bool"], 1], ["Functions", "Keyword to return a value:", ["give", "return", "send", "out"], 1], ["Functions", "*args is used to pass:", ["Keyword arguments", "Variable number of positional arguments", "Only one argument", "A dictionary"], 1], ["Lists, Tuples, Dicts", "Method to add an item at the end of a list:", ["add()", "append()", "insert_end()", "push()"], 1], ["Lists, Tuples, Dicts", "Which is ordered and immutable?", ["list", "tuple", "set", "dict"], 1], ["File Handling", "Mode to open a file for reading:", ["'w'", "'r'", "'a'", "'x'"], 1], ["Modules & Packages", "Keyword to bring in a module:", ["include", "import", "using", "require"], 1], ["OOP in Python", "'self' refers to:", ["The class", "The current instance", "The parent", "A module"], 1]]);
+ad("DBMS", [["SQL", "Which clause sorts results?", ["GROUP BY", "ORDER BY", "SORT", "HAVING"], 1], ["SQL", "Which function counts rows?", ["SUM()", "COUNT()", "TOTAL()", "ROWS()"], 1], ["Normalization", "1NF requires:", ["Atomic values", "No partial dependency", "No transitive dependency", "No joins"], 0], ["Transactions & ACID", "Which command saves a transaction?", ["ROLLBACK", "COMMIT", "SAVE", "END"], 1], ["Concurrency Control", "Two transactions waiting on each other cause a:", ["Commit", "Deadlock", "Index", "Trigger"], 1], ["Introduction & ER Model", "In an ER diagram, entities are drawn as:", ["Rectangles", "Diamonds", "Ovals", "Circles"], 0], ["Relational Model", "A row in a table is also called a:", ["Attribute", "Tuple", "Domain", "Schema"], 1]]);
+ad("DSA", [["Stack & Queue", "Which operation adds an item to a stack?", ["pop", "push", "peek", "dequeue"], 1], ["Stack & Queue", "A queue follows:", ["LIFO", "FIFO", "Random order", "Priority only"], 1], ["Sorting & Searching", "Best case of optimised bubble sort:", ["O(n²)", "O(n)", "O(log n)", "O(n log n)"], 1], ["Sorting & Searching", "Binary search needs the array to be:", ["Sorted", "Unsorted", "Integers only", "Of size 2^k"], 0], ["Recursion & DP", "Fibonacci with memoisation takes:", ["O(2ⁿ)", "O(n)", "O(n²)", "O(log n)"], 1], ["Trees", "Maximum children of a binary tree node:", ["1", "2", "3", "Unlimited"], 1], ["Graphs", "DFS uses which structure?", ["Queue", "Stack", "Heap", "Hash table"], 1]]);
+ad("Operating Systems", [["Introduction", "Which of these is an operating system?", ["Linux", "Oracle", "Chrome", "MySQL"], 0], ["CPU Scheduling", "Which scheduling is non-preemptive?", ["FCFS", "Round robin", "SRTF", "Preemptive priority"], 0], ["CPU Scheduling", "Round robin uses a:", ["Time quantum", "Priority", "Deadline", "Stack"], 0], ["Deadlocks", "Banker's algorithm is used for:", ["Deadlock avoidance", "Paging", "Disk scheduling", "Booting"], 0], ["File Systems", "Which of these is a file system?", ["NTFS", "TCP", "HTTP", "SQL"], 0], ["Disk Scheduling", "SCAN algorithm is also called:", ["Elevator algorithm", "FCFS", "Clock", "LRU"], 0]]);
+ad("Computer Networks", [["OSI & TCP/IP", "Top layer of the OSI model:", ["Application", "Session", "Transport", "Network"], 0], ["Transport Layer", "TCP provides:", ["Unreliable delivery", "Reliable delivery", "No ports", "Only routing"], 1], ["Application Layer", "DNS translates:", ["Domain names to IPs", "IP to MAC", "MAC to port", "Port to IP"], 0], ["Network Layer & IP", "Which device works at the network layer?", ["Router", "Hub", "Repeater", "Cable"], 0]]);
+ad("HR Interview", [["Tell me about yourself", "How long should this answer be?", ["10 seconds", "1–2 minutes", "10 minutes", "Whole life story"], 1], ["Strengths & Weaknesses", "A strength answer should be backed by:", ["An example", "Nothing", "A joke", "Silence"], 0], ["Salary & Joining", "Before discussing salary you should:", ["Research the market range", "Guess", "Refuse", "Ask nothing"], 0], ["Situational questions", "Which method suits situational answers?", ["STAR", "SWOT", "PERT", "CRUD"], 0]]);
+ad("Aptitude", [["Percentages", "What is 15% of 200?", ["20", "30", "25", "15"], 1], ["Profit & Loss", "Loss occurs when:", ["SP > CP", "SP < CP", "SP = CP", "CP = 0"], 1], ["Time & Work", "A and B each finish a job in 10 days. Together they take:", ["20 days", "5 days", "10 days", "2 days"], 1], ["Logical Reasoning", "All cats are animals. Some animals are dogs. Which is certainly true?", ["All dogs are cats", "Some cats are dogs", "Cats are animals", "No cat is a dog"], 2]]);
+ad("OOPs", [["Classes & Objects", "An object is an instance of a:", ["Class", "Method", "Package", "Variable"], 0], ["Polymorphism", "Same method name with different parameters is:", ["Overloading", "Overriding", "Hiding", "Shadowing"], 0], ["Encapsulation", "Which modifier hides a member from outside the class?", ["public", "private", "static", "final"], 1]]);
+
+// ===== STATE =====
+const st = { level: LEVELS[2], course: COURSES[0], subject: "", ch: new Set(), diff: "Mixed", count: 10, src: "ai" };
+let Q = [], i = 0, right = 0, wrong = [];
+const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+
+function chips(el, list, pick, isOn, label = x => x) {
+  el.innerHTML = "";
+  list.forEach(x => {
+    const b = document.createElement("button");
+    b.textContent = label(x);
+    if (isOn(x)) b.className = "on";
+    b.onclick = () => pick(x);
+    el.append(b);
+  });
+}
+function draw() {
+  chips($("#levels"), LEVELS, x => { st.level = x; draw(); }, x => st.level === x);
+  chips($("#courses"), COURSES, x => { st.course = x; draw(); }, x => st.course === x);
+  chips($("#subjects"), Object.keys(SYL), x => { st.subject = x; st.ch.clear(); $("#custom").value = ""; draw(); }, x => st.subject === x);
+  const chs = st.subject ? (SYL[st.subject] || GENERIC) : [];
+  $("#chapters").innerHTML = st.subject ? "" : "<small>Pick a subject first, and its chapters will appear here.</small>";
+  if (st.subject) chips($("#chapters"), ["All chapters", ...chs], x => {
+    if (x === "All chapters") st.ch.clear(); else st.ch.has(x) ? st.ch.delete(x) : st.ch.add(x);
+    draw();
+  }, x => x === "All chapters" ? !st.ch.size : st.ch.has(x));
+  chips($("#diffs"), DIFFS, x => { st.diff = x; draw(); }, x => st.diff === x);
+  chips($("#srcs"), ["AI questions (any subject, unlimited)", "Built-in questions (offline)"], x => { st.src = x[0] === "A" ? "ai" : "built"; draw(); }, x => (x[0] === "A") === (st.src === "ai"));
+  chips($("#counts"), COUNTS, x => { st.count = x; $("#cnum").value = ""; draw(); }, x => st.count === x, x => x + " questions");
+}
+$("#custom").oninput = e => { st.subject = e.target.value.trim(); st.ch.clear(); draw(); $("#custom").focus(); };
+
+// ===== QUESTIONS =====
+async function aiQuestions(key) {
+  const chs = st.ch.size ? [...st.ch].join(", ") : "all chapters";
+  const prompt = `Create ${st.count} multiple-choice questions for ${st.level} students (${st.course}) on the subject "${st.subject}", chapters: ${chs}. Difficulty: ${st.diff}. Return ONLY a JSON array: [{"q":"","o":["","","",""],"a":0,"e":"short explanation","c":"chapter"}] where a is the index of the correct option.`;
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } })
+  });
+  if (!r.ok) throw new Error("API error " + r.status);
+  const d = await r.json();
+  const arr = JSON.parse(d.candidates[0].content.parts[0].text);
+  return arr.filter(x => x.q && x.o && x.o.length === 4).map(x => ({ q: x.q, o: x.o, a: x.a, e: x.e, c: x.c }));
+}
+async function sampleQs(n, seen) {
+  const sample = window.claude ? await window.claude.use("sample") : null;
+  if (!sample) throw new Error("AI is not available here");
+  const chs = st.ch.size ? [...st.ch].join(", ") : "all chapters";
+  const prompt = `You are an exam setter. Create ${n} NEW multiple-choice questions for ${st.level} students (${st.course}) on the subject "${st.subject}", chapters: ${chs}. Difficulty: ${st.diff}. Vary the topics inside the chapters (variation seed ${Math.random().toString(36).slice(2, 8)}). Exactly one option must be correct. Do not repeat or rephrase any of these existing questions: ${(seen || []).slice(-40).map(s => s.slice(0, 60)).join(" | ") || "none"}. Return ONLY a JSON array: [{"q":"question","o":["A","B","C","D"],"a":0,"e":"one-line explanation","c":"chapter"}] where a is the index (0-3) of the correct option.`;
+  const arr = await sample.json(prompt);
+  return (Array.isArray(arr) ? arr : []).filter(x => x && x.q && Array.isArray(x.o) && x.o.length === 4 && Number.isInteger(x.a) && x.a >= 0 && x.a < 4).map(x => ({ q: x.q, o: x.o, a: x.a, e: x.e, c: x.c }));
+}
+let target = 0, filling = false, run = 0;
+async function fillMore(arr, myRun) {
+  filling = true; let fails = 0;
+  while (arr.length < target && fails < 3 && myRun === run) {
+    try {
+      const r = await sampleQs(Math.min(10, target - arr.length), arr.map(x => x.q));
+      const have = new Set(arr.map(x => x.q));
+      const fresh = r.filter(x => !have.has(x.q));
+      if (fresh.length) { arr.push(...fresh.slice(0, target - arr.length)); fails = 0; } else fails++;
+    } catch (e) { fails++; }
+  }
+  if (myRun === run) filling = false;
+}
+async function getQuestions() {
+  const myRun = ++run; filling = false; target = 0;
+  if (st.src === "built") {
+    const all = BANK.filter(q => q.s.toLowerCase() === st.subject.toLowerCase());
+    const byCh = all.filter(q => !st.ch.size || st.ch.has(q.c));
+    return shuffle(byCh.length ? byCh : all).slice(0, st.count);
+  }
+  try {
+    const r = await sampleQs(Math.min(10, st.count), []);
+    if (r.length) { target = st.count; if (st.count > r.length) fillMore(r, myRun); return r; }
+  }
+  catch (e) { if (e && e.code !== "not_granted") say("AI could not generate questions right now (" + (e.message || e.code || "error") + "). Showing offline questions instead.", true); }
+  const key = localStorage.getItem("gkey");
+  if (key) {
+    try { const r = await aiQuestions(key); if (r.length) return r; }
+    catch (e) { say("AI could not generate questions (" + e.message + "). Showing offline questions instead.", true); }
+  }
+  let pool = BANK.filter(q => q.s.toLowerCase() === st.subject.toLowerCase());
+  const byCh = pool.filter(q => !st.ch.size || st.ch.has(q.c));
+  if (byCh.length) pool = byCh;
+  return shuffle(pool).slice(0, st.count);
+}
+function say(t, keep) { const m = $("#msg"); m.textContent = t; m.hidden = !t; if (!keep) window.scrollTo(0, 0); }
+
+// ===== FLOW =====
+function show(id) { ["setup", "quiz", "result", "history"].forEach(s => $("#" + s).hidden = s !== id); if (id === "history") history_(); }
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { show(b.dataset.go); if (b.dataset.go === "setup") say(""); });
+
+$("#start").onclick = async () => {
+  if (!st.subject) return say("Pick a subject or type one first.");
+  $("#start").textContent = "AI is writing your questions…";
+  Q = await getQuestions();
+  $("#start").textContent = "Start test";
+  if (!Q.length) return say(`No offline questions for "${st.subject}" yet. ${st.src === "built" ? "Switch to AI questions to get questions on any subject." : "AI question generation needs permission. Click Start test again and allow it, or switch to Built-in questions."}`);
+  say(""); i = 0; right = 0; wrong = []; show("quiz"); ask();
+};
+function ask() {
+  const q = Q[i];
+  $("#qinfo").textContent = `Question ${i + 1} of ${Math.max(target, Q.length)}`;
+  $("#prog").style.width = (i / Math.max(target, Q.length) * 100) + "%";
+  $("#qtext").textContent = q.q;
+  $("#expl").hidden = true; $("#next").hidden = true;
+  $("#opts").innerHTML = "";
+  q.o.forEach((t, k) => {
+    const b = document.createElement("button");
+    b.textContent = t;
+    b.onclick = () => {
+      const all = $("#opts").children;
+      [...all].forEach((x, n) => { x.disabled = true; if (n === q.a) x.className = "ok"; });
+      if (k === q.a) right++; else { b.className = "bad"; wrong.push({ q: q.q, you: t, ans: q.o[q.a] }); }
+      if (q.e) { $("#expl").textContent = q.e; $("#expl").hidden = false; }
+      $("#next").textContent = (i + 1 < Q.length || filling) ? "Next question" : "See result";
+      $("#next").hidden = false;
+    };
+    $("#opts").append(b);
+  });
+}
+$("#next").onclick = async () => {
+  i++;
+  if (i >= Q.length && filling) {
+    $("#next").hidden = true; $("#opts").innerHTML = ""; $("#expl").hidden = true;
+    $("#qtext").textContent = "Loading more questions…";
+    while (filling && i >= Q.length) await new Promise(r => setTimeout(r, 400));
+  }
+  i < Q.length ? ask() : finish();
+};
+function finish() {
+  $("#score").textContent = `${right} / ${Q.length} (${Math.round(right / Q.length * 100)}%)`;
+  $("#review").innerHTML = wrong.length ? wrong.map(w => `<div class="rv">${esc(w.q)}<br>Your answer: <b class="bad">${esc(w.you)}</b><br>Correct: <b class="ok">${esc(w.ans)}</b></div>`).join("") : "<p>Perfect score. No mistakes to review.</p>";
+  const h = JSON.parse(localStorage.getItem("hist") || "[]");
+  h.unshift({ s: st.subject, ch: [...st.ch].join(", ") || "All chapters", r: right, t: Q.length, d: new Date().toLocaleString() });
+  localStorage.setItem("hist", JSON.stringify(h.slice(0, 50)));
+  show("result");
+}
+function history_() {
+  const h = JSON.parse(localStorage.getItem("hist") || "[]");
+  $("#hlist").innerHTML = h.length ? h.map(x => `<div class="rv"><b>${esc(x.s)}</b> (${esc(x.ch)})<br>${x.r}/${x.t} on ${x.d}</div>`).join("") : "<p>No tests yet. Take a test from the Practice page.</p>";
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+$("#cnum").oninput = e => {
+  if (!e.target.value) return;
+  const n = Math.max(1, parseInt(e.target.value, 10) || 1);
+  if (String(n) !== e.target.value) e.target.value = n;
+  st.count = n; draw();
+};
+// ===== SETTINGS =====
+$("#themeBtn").onclick = () => { const h = document.documentElement; h.dataset.theme = h.dataset.theme === "dark" ? "light" : "dark"; };
+if($("#keyBtn"))$("#keyBtn").onclick = () => {
+  const k = prompt("Paste your Gemini API key (kept only in this browser). Leave empty to remove it.", localStorage.getItem("gkey") || "");
+  if (k === null) return;
+  k.trim() ? localStorage.setItem("gkey", k.trim()) : localStorage.removeItem("gkey");
+  say(k.trim() ? "AI key saved. Any subject and chapter will now generate questions." : "AI key removed.");
+};
+draw();
+</script>
+</body>
+</html>
